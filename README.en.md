@@ -163,8 +163,9 @@ The project treats what the system **must not** do as a first-class requirement:
 | --- | --- |
 | Use cases, classes and sequences | [08. Analysis artifacts](08-Artefatos-de-Análise.md) |
 | BPMN processes | [Section 8.5](08-Artefatos-de-Análise.md#85-processos-em-bpmn) · [draw.io sources](assets/diagrams/bpmn/) |
-| C4, level 1 (context) | [Diagram](assets/diagrams/images/bios-context.svg) |
-| C4, level 2 (containers) | [Diagram](assets/diagrams/images/bios-architecture.svg) · [editable source](assets/diagrams/bios-c4-architecture.drawio) |
+| C4, level 1 (context) | [Diagram (JPG)](assets/diagrams/images/bios-context.jpg) · [SVG](assets/diagrams/images/bios-context.svg) |
+| Architecture (modular monolith) | [Diagram (JPG)](assets/diagrams/images/bios-architecture.jpg) · [C4 as SVG](assets/diagrams/images/bios-architecture.svg) · [editable sources](assets/diagrams/bios-arquitetura.pptx) and [draw.io](assets/diagrams/bios-c4-architecture.drawio) |
+| Code architecture (DDD, onion) | [Diagram (JPG)](assets/diagrams/images/bios-code-architecture.jpg) · [architecture decisions](14-Projeto-e-Arquitetura.md#6-decisões-arquiteturais-estilo-do-sistema-e-organização-do-código) |
 | Data model | [ER model](08-Artefatos-de-Análise.md#861-modelo-entidade-relacionamento) · [Diagram](assets/database/bios-database.svg) · [DBML](assets/database/bios-database.dbml.txt) |
 
 ## Impact assessment

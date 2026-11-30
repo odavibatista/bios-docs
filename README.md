@@ -161,8 +161,9 @@ O projeto trata como requisito de primeira classe aquilo que o sistema **não de
 | --- | --- |
 | Casos de uso, classes e sequência | [08. Artefatos de análise](08-Artefatos-de-Análise.md) |
 | Processos em BPMN | [Seção 8.5](08-Artefatos-de-Análise.md#85-processos-em-bpmn) · [Fontes draw.io](assets/diagrams/bpmn/) |
-| C4, nível 1 (contexto) | [Diagrama](assets/diagrams/images/bios-context.svg) |
-| C4, nível 2 (contêineres) | [Diagrama](assets/diagrams/images/bios-architecture.svg) · [fonte editável](assets/diagrams/bios-c4-architecture.drawio) |
+| C4, nível 1 (contexto) | [Diagrama (JPG)](assets/diagrams/images/bios-context.jpg) · [SVG](assets/diagrams/images/bios-context.svg) |
+| Arquitetura (monólito modular) | [Diagrama (JPG)](assets/diagrams/images/bios-architecture.jpg) · [C4 em SVG](assets/diagrams/images/bios-architecture.svg) · [fontes editáveis](assets/diagrams/bios-arquitetura.pptx) e [draw.io](assets/diagrams/bios-c4-architecture.drawio) |
+| Arquitetura do código (DDD em cebola) | [Diagrama (JPG)](assets/diagrams/images/bios-code-architecture.jpg) · [decisões arquiteturais](14-Projeto-e-Arquitetura.md#6-decisões-arquiteturais-estilo-do-sistema-e-organização-do-código) |
 | Modelo de dados | [MER](08-Artefatos-de-Análise.md#861-modelo-entidade-relacionamento) · [Diagrama](assets/database/bios-database.svg) · [DBML](assets/database/bios-database.dbml.txt) |
 
 ## Avaliação de impacto

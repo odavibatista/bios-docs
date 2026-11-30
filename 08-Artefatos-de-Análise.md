@@ -2332,7 +2332,8 @@ Decisões de modelagem que complementam a arquitetura (`14-Projeto-e-Arquitetura
 
 Os diagramas 43 e 44 representam a arquitetura do BIOS nos dois primeiros níveis do modelo C4.
 O estilo arquitetural e a organização do código estão em `14-Projeto-e-Arquitetura.md`, seção 6,
-e a justificativa das decisões arquiteturais segundo a ISO/IEC 25010:2023, na seção 7.
+com os diagramas 45 a 47 redesenhados para leitura (contexto, arquitetura e código), e a
+justificativa das decisões arquiteturais segundo a ISO/IEC 25010:2023, na seção 7.
 
 ### 8.7.1 Nível 1 — Contexto
 
