@@ -61,6 +61,12 @@ INTERNATIONAL ORGANIZATION FOR STANDARDIZATION. **ISO/IEC 25010:2023** — Syste
 software engineering — Systems and software Quality Requirements and Evaluation (SQuaRE) —
 Product quality model. Disponível em: https://iso.org/standard/78176.html. Acesso em: 2026.
 
+EVANS, Eric. **Domain-Driven Design: Tackling Complexity in the Heart of Software**. Boston:
+Addison-Wesley, 2003.
+
+PALERMO, Jeffrey. **The Onion Architecture: part 1**. 2008. Disponível em:
+https://jeffreypalermo.com/2008/07/the-onion-architecture-part-1/. Acesso em: 2026.
+
 W3C. **Web Content Accessibility Guidelines (WCAG) 2.2**. W3C Recommendation, 2023.
 Disponível em: https://www.w3.org/TR/WCAG22/. Acesso em: 2026.
 
