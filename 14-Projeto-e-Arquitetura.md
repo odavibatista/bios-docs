@@ -347,88 +347,130 @@ Os diagramas C4 de contexto (nível 1) e de contêineres (nível 2) que material
 desta seção estão em `08-Artefatos-de-Análise.md`, seção 8.7; o modelo de dados das coleções,
 na seção 8.6.
 
-## 6. Estilo arquitetural e organização do código
+## 6. Decisões arquiteturais: estilo do sistema e organização do código
 
-Esta seção responde à pergunta da etapa de projeto e arquitetura da A3, "por que essa
-arquitetura é adequada ao problema?", em dois níveis: o **estilo do sistema** (como as partes
-são implantadas e conversam entre si) e a **organização do código** dentro do back-end. A
-seção 6.4 trata da escalabilidade, e a seção 7 justifica as escolhas pela ISO/IEC 25010:2023.
+Esta seção segue as cinco etapas da atividade de decisões arquiteturais da disciplina:
+requisitos que influenciam a arquitetura (6.1), escolha e justificativa do estilo (6.2),
+componentes (6.3), diagramas (6.4), organização do código (6.5) e justificativa das decisões
+(6.6 e 6.7). A seção 7 amarra as escolhas às características da ISO/IEC 25010:2023.
 
-### 6.1 Estilo do sistema: cliente-servidor, com o back-end em monólito modular
+**Em uma frase:** o BIOS é um sistema **cliente-servidor** cujo back-end é **monolítico**,
+organizado como **monólito modular** (um único deployável, não distribuído); dentro dele, o
+código segue **DDD em arquitetura em cebola**, que é uma arquitetura **em camadas** com as
+dependências apontando para o domínio. Não há microsserviços no MVP.
 
-O BIOS é um sistema **cliente-servidor**: uma aplicação de página única no navegador consome a
-API REST do back-end. O back-end é um **monólito modular**: um único deployável, dividido por
-dentro em módulos com fronteiras explícitas.
+### 6.1 Requisitos que influenciam a arquitetura
 
-| Peça | Estilo | Papel |
+| Artefato | O que exige | Efeito na arquitetura |
 | --- | --- | --- |
-| `bios-webapp` | Aplicação de página única (SPA) em Angular, organizada por funcionalidade (`core/`, `features/`, `shared/`) | Cliente |
-| `bios-core-api` | **Monólito modular** em NestJS: um único processo com a API REST, os consumidores das filas BullMQ e os agendamentos, sobre um MongoDB e um Redis | Servidor |
-| Versão de apresentação | O mesmo front-end, publicado na Vercel com respostas capturadas da API | Demonstração |
+| [RF07] Consolidar evidências ambientais | Reunir, por CNPJ, dados de sete fontes com formatos, limites e disponibilidade diferentes | Um módulo adapter por fonte, que traduz o formato externo para a evidência normalizada |
+| [RF10] Calcular índice de aderência ambiental | Aplicar regras de peso, sinal e teto por ODS, sempre explicáveis | Regras puras no domínio, testadas isoladamente; recálculo assíncrono na fila `ods-scoring` |
+| [NFPD02] Isolamento por adapter | Cada fonte externa acessada só pelo seu módulo | Camada anticorrupção: nenhum formato de terceiro entra no núcleo |
+| [NFCO01] Continuidade com dados parciais | Fonte fora do ar não derruba a consulta | Falha da fonte volta como `UNKNOWN`; coleta em filas com nova tentativa e prazo |
+| UC07 Visualizar Perfil Ambiental (diagrama 9) | Responder ao usuário enquanto fontes lentas são consultadas | A API lê o que já tem, publica os jobs que faltam e espera até 15 s ([NFDE02]) |
 
-O back-end tem 22 módulos de negócio, um por assunto (contas, sessões, chaves de API, empresas,
-evidências, índices, localidades etc.) ou por fonte externa (Receita e seus três espelhos,
-IBGE, ViaCEP, IBAMA, CGU e GHG Protocol). Os módulos se reúnem em dois agregadores de domínio
-(seção 6.2), e o módulo raiz importa só esses agregadores, nunca um módulo de negócio
-diretamente. Um módulo usa outro pelos contratos que este exporta. O trabalho pesado ou lento
-segue por fila, com o contrato do job (nome, conteúdo e resultado) como único acoplamento
-(seção 2).
+### 6.2 Escolha e justificativa do estilo
 
-As alternativas que a proposta da A3 lista foram avaliadas assim:
+**a. A solução é monolítica ou distribuída?** Monolítica. O `bios-core-api` é um único
+deployável NestJS que roda, no mesmo processo, a API REST, os consumidores das filas BullMQ e
+os agendamentos, sobre um MongoDB e um Redis. A única separação física é a do modelo
+cliente-servidor: a interface (`bios-webapp`, SPA em Angular) consome a API pelo navegador.
+Por dentro, o monólito é **modular**: 22 módulos de negócio, um por assunto ou por fonte
+externa, reunidos em dois agregadores de domínio; o módulo raiz importa só os agregadores, e
+o trabalho pesado segue por fila, com o contrato do job como único acoplamento (seção 2).
+
+**b. É usada arquitetura em camadas?** Sim. Cada módulo tem as quatro camadas vistas em aula
+(apresentação, aplicação, domínio e persistência), organizadas em cebola: a persistência
+implementa os contratos do domínio, em vez de o domínio depender dela (seção 6.5).
+
+**c. MVC é aplicável?** Só na interface. O back-end é uma API REST que devolve JSON e não tem
+*View*; os controllers do NestJS recebem a requisição, mas a lógica fica nos casos de uso e no
+domínio, não num *Model* único. No front-end, o Angular separa o template (a visão), a classe
+do componente (que trata a interação) e os serviços que falam com a API, uma separação
+próxima do MVC restrita à apresentação.
+
+**d. Existe justificativa real para microsserviços?** Não hoje. A aula indica microsserviços
+para múltiplas equipes, demandas de escala muito diferentes por módulo e implantações
+independentes (cenário C). O BIOS tem uma pessoa na equipe, um volume que um processo
+atende e nenhuma necessidade de implantar partes em separado. As fronteiras para uma
+extração futura, porém, já existem (seção 6.7).
+
+**e. Vantagens e limitações da escolha:**
+
+| Vantagens | Limitações |
+| --- | --- |
+| Um só deployável, um banco e um Redis: custo e operação compatíveis com o projeto | Escala o processo inteiro, não uma parte só |
+| Módulos e camadas isolam mudança e falha de cada fonte | Uma falha grave no processo (memória, por exemplo) afeta API e filas juntas |
+| Filas tiram a coleta pesada do caminho da consulta sem rede entre serviços | Disciplina de fronteiras depende de convenção e revisão, não de rede |
+| Testes de ponta a ponta simples: tudo sobe num `docker compose` | Separar em serviços exige mover antes os tipos do Prisma para o domínio (seção 6.5) |
+
+As demais alternativas da proposta da A3 foram avaliadas assim:
 
 | Alternativa | Avaliação para o BIOS |
 | --- | --- |
 | Monólito em camadas, sem módulos | Uma camada de serviço única misturaria as sete fontes: uma mudança no formato do IBAMA tocaria o código da CGU, o que contraria o [NFPD02]. |
-| MVC | É um padrão de apresentação. O BIOS já separa interface e API em repositórios distintos, e o MVC não diz como isolar fontes nem como processar filas. |
-| **Monólito modular (adotado)** | Dá o isolamento por módulo e por fila sem o custo de operar vários deployáveis. É viável para uma equipe de uma pessoa e deixa a separação em serviços preparada (seção 6.4). |
-| Microsserviços | Cada fonte num serviço exigiria implantação, rede, observabilidade e consistência distribuídas para um volume que um processo atende hoje. O ganho não paga o custo no MVP. |
-| Serverless | A ingestão do IBAMA processa dumps de centenas de MB por vários minutos, acima dos limites de tempo e de memória típicos de uma função. A fila com nova tentativa e agendamento já resolve o processamento assíncrono. |
-| Hexagonal (portas e adaptadores) | É um estilo de organização do código, não de implantação. O BIOS usa portas e adaptadores nas fontes e nos repositórios, dentro da arquitetura em cebola (seção 6.2). |
+| MVC como arquitetura do sistema | É um padrão de apresentação; não diz como isolar fontes nem como processar filas. |
+| **Monólito modular em camadas (adotado)** | Isolamento por módulo, por camada e por fila sem o custo de vários deployáveis. |
+| Microsserviços | Implantação, rede, observabilidade e consistência distribuídas para um volume que um processo atende. O ganho não paga o custo no MVP. |
+| Serverless | A ingestão do IBAMA processa dumps de centenas de MB por vários minutos, acima dos limites de tempo e de memória típicos de uma função. |
+| Hexagonal (portas e adaptadores) | É organização de código, não de implantação. O BIOS usa portas e adaptadores nos repositórios e nas fontes, dentro da arquitetura em cebola (seção 6.5). |
 
-### 6.2 Organização do código: DDD em arquitetura em cebola
+### 6.3 Componentes
+
+| Componente | Responsabilidade | Tecnologia |
+| --- | --- | --- |
+| Front-end BIOS | Consulta, filtros, panorama, gráficos, explicação do índice e conta | Angular 22, Material 3, ECharts |
+| Versão de apresentação | O mesmo front-end, com a API simulada no navegador, em `/demonstracao` | Angular, Vercel |
+| API REST e segurança | Receber requisições, validar, autenticar (JWT ou chave de API) e limitar requisições | NestJS 12, Zod, OpenAPI |
+| Contexto Identidade e Acesso | Contas, sessões, chaves de API, segurança, honeypot e e-mail | NestJS (módulos) |
+| Contexto Inteligência em Sustentabilidade | Empresas, pesquisa, evidências, índice e confiança, movimentações e catálogo de fontes | NestJS (módulos) |
+| Consumidores de fila | Coleta de cadastro e evidências, ingestão do IBAMA, inventário GHG, recálculo do índice e e-mails | BullMQ |
+| Adapters das fontes | Traduzir cada fonte externa para a evidência normalizada (camada anticorrupção) | `DataSourceInterface` |
+| Banco de dados | Evidências, perfis, índices e contribuições, movimentações, catálogos, contas e chaves (hash) | MongoDB 8, Prisma 6 |
+| Cache e filas | Cache por janela de validade, filas e jobs agendados, contadores do limite de requisições | Redis |
+| Serviços externos | Cadastro (BrasilAPI → OpenCNPJ → Minha Receita), IBGE, ViaCEP, IBAMA, CGU, GHG Protocol e SMTP | HTTPS, SMTP |
+
+### 6.4 Diagramas
+
+Os diagramas abaixo foram redesenhados com formas nativas (fonte editável em
+`assets/diagrams/bios-arquitetura.pptx`). O diagrama 46 indica no topo o estilo adotado e
+mostra componentes, responsabilidades, comunicação, tecnologias, bancos e serviços externos.
+
+![Diagrama de contexto do BIOS](assets/diagrams/images/bios-context.jpg)
+
+<p align="center"><b>Diagrama 45 - Contexto (C4, nível 1)</b></p>
+
+![Diagrama de arquitetura do BIOS](assets/diagrams/images/bios-architecture.jpg)
+
+<p align="center"><b>Diagrama 46 - Arquitetura: cliente-servidor com back-end em monólito modular</b></p>
+
+![Arquitetura do código do back-end](assets/diagrams/images/bios-code-architecture.jpg)
+
+<p align="center"><b>Diagrama 47 - Arquitetura do código: DDD em arquitetura em cebola</b></p>
+
+### 6.5 Organização do código: DDD em arquitetura em cebola
 
 O código do back-end segue o **projeto orientado a domínio** (*Domain-Driven Design*, DDD,
 EVANS, 2003) organizado em **arquitetura em cebola** (*Onion Architecture*, PALERMO, 2008):
-camadas concêntricas em que as dependências apontam só para dentro. O domínio fica no centro
-e não conhece banco, HTTP nem fila; as camadas de fora implementam os contratos que ele define.
+camadas concêntricas em que as dependências apontam só para dentro (diagrama 47). O domínio
+fica no centro e não conhece banco, HTTP nem fila; as camadas de fora implementam os contratos
+que ele define. A escolha mira a **manutenção** (cada mudança fica numa camada e num módulo) e a
+**escalabilidade** (cada contexto delimitado pode virar um serviço sem reescrever o núcleo).
 
-```mermaid
-flowchart LR
-    subgraph ENT["Entrada: http/"]
-        direction LR
-        CTRL["Controllers, guards e decorators"]
-        subgraph INF["Infraestrutura: infra/db, infra/providers, infra/queue"]
-            direction LR
-            IMPL["Repositórios Prisma, adapters das fontes, consumidores BullMQ, e-mail"]
-            subgraph APP["Aplicação: infra/usecases"]
-                direction LR
-                UC["Casos de uso sobre UseCase de entrada e saída tipadas"]
-                subgraph DOM["Domínio: domain/ e shared/domain/"]
-                    CORE["Regras puras, value objects, contratos de repositório e de provider"]
-                end
-            end
-        end
-    end
-    CTRL --> UC
-    UC --> CORE
-    IMPL -. implementa .-> CORE
-```
+| Camada vista em aula | Camada na cebola | Pasta em cada módulo | Conteúdo | Exemplos |
+| --- | --- | --- | --- | --- |
+| Apresentação | Entrada (externa) | `http/` | Controllers, guards e decorators, que traduzem a requisição HTTP para um caso de uso | O controller de empresas |
+| Aplicação | Aplicação | `infra/usecases/` | Um caso de uso por regra de negócio, sobre o contrato `UseCase<TInput, TOutput>` | `ExportCompaniesUseCase` (UC09, RF15) |
+| Domínio | Domínio (centro) | `domain/` e `shared/domain/` | Regras puras, value objects, contratos de repositório e de provider (classes abstratas) e erros do domínio | `Cnpj`, `EmailAddress`, `Duration`; `CompanyProfileRepository`; `DataSourceInterface` |
+| Persistência | Infraestrutura (externa) | `infra/db/`, `infra/providers/`, `infra/queue/` | Implementações: repositórios Prisma, adapters das fontes, consumidores BullMQ e e-mail | `PrismaCompanyProfileRepository`; o consumidor `ods-scoring` |
 
-<p align="center"><b>Diagrama 45 - Camadas do back-end em arquitetura em cebola</b></p>
-
-| Camada, de dentro para fora | Pasta em cada módulo | Conteúdo | Exemplos |
-| --- | --- | --- | --- |
-| Domínio | `domain/` e `shared/domain/` | Regras puras, value objects, contratos de repositório e de provider (classes abstratas) e erros do domínio | `Cnpj`, `EmailAddress`, `Duration`; `CompanyProfileRepository`; `DataSourceInterface`; o hash do conteúdo cadastral |
-| Aplicação | `infra/usecases/` | Um caso de uso por regra de negócio, sobre o contrato `UseCase<TInput, TOutput>` | `ExportCompaniesUseCase` (UC09, RF15) |
-| Infraestrutura | `infra/db/`, `infra/providers/`, `infra/queue/` | Implementações: repositórios Prisma, adapters HTTP e de arquivos das fontes, consumidores BullMQ e envio de e-mail | `PrismaCompanyProfileRepository`; o consumidor `ods-scoring` |
-| Entrada | `http/` | Controllers, guards e decorators, que traduzem a requisição HTTP para um caso de uso | O controller de empresas |
-
-A ligação entre contrato e implementação fica no módulo (`infra/modules/*.module.ts`), pela
-injeção de dependência do NestJS: `provide: CompanyProfileRepository, useClass:
-PrismaCompanyProfileRepository`. Trocar o banco ou um provedor muda essa ligação e a
-implementação, não o caso de uso. Por convenção do projeto, os casos de uso ficam na pasta
-`infra/usecases`, mas pertencem à camada de aplicação: nenhum deles usa o cliente do banco
-(`PrismaService`) diretamente.
+A diferença para as camadas clássicas está na direção da dependência: a persistência depende
+do domínio, e não o contrário. A ligação entre contrato e implementação fica no módulo
+(`infra/modules/*.module.ts`), pela injeção de dependência do NestJS: `provide:
+CompanyProfileRepository, useClass: PrismaCompanyProfileRepository`. Trocar o banco ou um
+provedor muda essa ligação e a implementação, não o caso de uso. Por convenção do projeto, os
+casos de uso ficam na pasta `infra/usecases`, mas pertencem à camada de aplicação: nenhum deles
+usa o cliente do banco (`PrismaService`) diretamente.
 
 Os elementos do DDD aplicados:
 
@@ -466,9 +508,9 @@ confundidos com o modelo:
 
 O custo desses desvios é que o núcleo depende do ORM e do framework nos tipos. Trocar o Prisma
 ou extrair um serviço exige, antes, mover esses tipos para o domínio (primeiro passo da seção
-6.4).
+6.7).
 
-### 6.3 Por que esta arquitetura é adequada ao problema
+### 6.6 Por que esta arquitetura é adequada ao problema
 
 - **Fontes heterogêneas e instáveis:** sete fontes, cada uma com formato, limite e
   disponibilidade próprios. O adapter de cada uma, que funciona como camada anticorrupção,
@@ -476,11 +518,12 @@ ou extrair um serviço exige, antes, mover esses tipos para o domínio (primeiro
 - **Coleta pesada e consulta rápida no mesmo sistema:** as filas tiram a ingestão e o
   recálculo do caminho da consulta, que tem metas de tempo de resposta ([NFDE01], [NFDE02]).
 - **Regras do índice auditáveis:** o domínio no centro, sem banco nem HTTP, é testado
-  isoladamente; cada ponto do índice é rastreável até a evidência ([RF12]).
-- **Equipe de uma pessoa:** um único deployável, um banco e um Redis cabem no tempo e no custo
-  do projeto, sem abrir mão das fronteiras entre módulos.
+  isoladamente; cada ponto do índice é rastreável até a evidência ([RF10], [RF12]).
+- **Complexidade proporcional:** a aula lembra que a organização deve ser proporcional à
+  complexidade. Sete fontes, filas e regras auditáveis justificam módulos e camadas; uma equipe
+  de uma pessoa e um volume atendido por um processo não justificam microsserviços.
 
-### 6.4 Escalabilidade
+### 6.7 Escalabilidade
 
 A ISO/IEC 25010:2023 trata a escalabilidade como subcaracterística da Flexibilidade (seção 7).
 No BIOS, ela vem do desenho, em quatro frentes:
@@ -522,7 +565,7 @@ formalizados e reclassificados em `06-Requisitos-Nao-Funcionais.md`.
 | Confiabilidade | Degradação graciosa por fonte — indisponibilidade de uma fonte (ex.: GHG Protocol) não bloqueia a consulta inteira; job de ingestão com retry/backoff nativo do BullMQ | NFCO01 |
 | Segurança | Criptografia AES-256, hash de chave de API, sessão JWT revogável, rate limiting, bloqueio de login, honeypot, monitoramento de dependências | NFSE01–NFSE08 |
 | Manutenibilidade | Isolamento por adapter (um módulo por fonte), camadas lógicas `evidence_raw` → `evidence_normalized` → `company_profile`, cobertura mínima de teste, barreira pré-commit e análise estática | NFPD02, NFPD03, NFSE09–NFSE11; seção 3 |
-| Flexibilidade | Mesmo isolamento por adapter também sustenta adição de novas fontes sem alterar o núcleo, ainda que formalizado sob Manutenibilidade. Escalabilidade (subcaracterística da Flexibilidade): API sem estado na memória do processo, consumidores de fila separáveis e fronteiras de contexto prontas para extração em serviços | NFPD02 (referência cruzada); seção 6.4 |
+| Flexibilidade | Mesmo isolamento por adapter também sustenta adição de novas fontes sem alterar o núcleo, ainda que formalizado sob Manutenibilidade. Escalabilidade (subcaracterística da Flexibilidade): API sem estado na memória do processo, consumidores de fila separáveis e fronteiras de contexto prontas para extração em serviços | NFPD02 (referência cruzada); seção 6.7 |
 | Segurança Operacional (Safety) | Não aplicável — o BIOS não atua sobre processo físico ou operacional de terceiros | — |
 
 A Capacidade de Interação não depende da arquitetura de back-end e dados deste documento: as
